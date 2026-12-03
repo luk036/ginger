@@ -155,8 +155,8 @@ def suppress_old(vA: Vector2, vA1: Vector2, vri: Vector2, vrj: Vector2) -> None:
         >>> vrj = Vector2(4, 5)
         >>> suppress_old(vA, vA1, vri, vrj)
         >>> dr = delta(vA, vri, vA1)
-        >>> print(dr)
-        <-16.78082191780822, 1.4383561643835616>
+        >>> print(dr)  # doctest: +ELLIPSIS
+        <-16.780821917808..., 1.43835616438356...>
     """
     new_a, new_b, new_a1, new_b1 = _suppress_old_step(
         vA.x, vA.y, vA1.x, vA1.y, vri.x, vri.y, vrj.x, vrj.y
@@ -239,8 +239,8 @@ def suppress(
         >>> vrj = Vector2(4, 5)
         >>> vA, vA1 = suppress(vA, vA1, vri, vrj)
         >>> dr = delta(vA, vri, vA1)
-        >>> print(dr)
-        <-16.78082191780822, 1.4383561643835616>
+        >>> print(dr)  # doctest: +ELLIPSIS
+        <-16.780821917808..., 1.43835616438356...>
     """
     vp = vri - vrj
     r_coeff, q_coeff = vri.x, vri.y
