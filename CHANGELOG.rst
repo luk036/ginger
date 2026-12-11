@@ -2,6 +2,24 @@
 Changelog
 =========
 
+Unreleased
+==========
+
+Features
+--------
+
+- **Stall guard** (mirrors ``ellalgo``'s ``SolverStatus.Stalled``): the
+  iterative solvers now stop once the iteration residual fails to decrease
+  beyond floating-point resolution (``abs(prev - tol) <= eps * tol``) instead
+  of spinning to ``max_iters`` for no gain. Added ``Options.stall_guard``
+  (default ``True``), the ``_stalled()`` test, and a ``StallDetector`` that
+  requires the test to hold on two consecutive iterations -- the ellipsoid
+  volume is monotone but the root-finder residual is not, so a two-cycle can
+  repeat a value once before improving again. Wired into both execution
+  policies (``sequential_run`` / ``jacobi_mt_run``) and ``_bairstow_solve``. A
+  stalled stop returns ``converged=False`` with ``niter < max_iters``, keeping
+  it distinct from an iteration-cap stop.
+
 Version 0.6 (2026-11-20)
 ========================
 

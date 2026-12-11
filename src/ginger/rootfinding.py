@@ -17,7 +17,8 @@ Key functions:
 from functools import reduce
 from itertools import accumulate
 from math import sqrt
-from typing import Any, Callable, List, Sequence, Tuple, Union
+from sys import float_info
+from typing import Any, Callable, List, Optional, Sequence, Tuple, Union
 
 from mywheel.robin import Robin
 
@@ -34,11 +35,96 @@ class Options:
         max_iters: Maximum number of iterations (default 2000)
         tolerance: Global convergence tolerance (default 1e-12)
         tol_ind: Per-root convergence tolerance (default 1e-15)
+        stall_guard: If True, the solvers stop early once the iteration residual
+            fails to decrease beyond floating-point resolution for two
+            consecutive iterations. An absolute threshold on a residual that
+            scales with the polynomial can be unreachable once the roots are as
+            accurate as ``float`` allows; without this guard the loop then runs
+            to ``max_iters`` for no gain. Mirroring ``ellalgo``'s distinction
+            between ``SolverStatus.Stalled`` and ``SolverStatus.Success``, such a
+            stop reports ``converged=False`` with ``niter < max_iters``, so a
+            stalled run is distinguishable from an iteration-cap run
+            (``niter == max_iters``).
     """
 
     max_iters: int = 2000
     tolerance: float = 1e-12
     tol_ind: float = 1e-15
+    stall_guard: bool = True
+
+
+def _stalled(tolerance: float, tolerance_prev: Optional[float]) -> bool:
+    r"""Report whether the residual has stopped decreasing beyond float resolution.
+
+    The global residual used as the convergence measure shrinks geometrically
+    until it hits the floating-point floor set by the coefficient magnitudes
+    and the arithmetic itself. From then on consecutive iterates differ by at
+    most a relative machine epsilon (``sys.float_info.epsilon``), so further
+    iterations cannot refine the roots and the loop would burn every remaining
+    iteration up to ``Options.max_iters``. This companion test to the absolute
+    threshold detects that stagnation, mirroring ``ellalgo``'s stall guard.
+
+    :param tolerance: Residual of the current iteration
+    :param tolerance_prev: Residual of the previous iteration, or ``None`` on
+        the first iteration
+    :return: True when the residual is indistinguishable from its predecessor
+
+    Examples:
+        >>> _stalled(1.0, None)
+        False
+        >>> _stalled(0.0, 1.0)
+        False
+        >>> _stalled(1.0, 1.0)
+        True
+        >>> _stalled(0.5, 1.0)
+        False
+    """
+    if tolerance_prev is None or tolerance <= 0.0:
+        return False
+    return abs(tolerance_prev - tolerance) <= float_info.epsilon * tolerance
+
+
+class StallDetector:
+    r"""Confirmed stall test for a residual sequence that is not monotone.
+
+    :func:`_stalled` alone suffices when the convergence measure decreases
+    monotonically, as the ellipsoid volume does in ``ellalgo``. The root-finder
+    residual does not: a two-cycle can repeat a value for one iteration before
+    improving again, so an eps-equal pair is not yet evidence that no further
+    progress is representable. The detector therefore requires the stall test to
+    hold on two consecutive iterations before the loop gives up.
+
+    Examples:
+        >>> d = StallDetector()
+        >>> d.stalled(4.0), d.stalled(2.0), d.stalled(1.0)
+        (False, False, False)
+        >>> d.stalled(1.0)
+        False
+        >>> d.stalled(1.0)
+        True
+    """
+
+    __slots__ = ("_prev", "_prev2")
+
+    def __init__(self) -> None:
+        self._prev: Optional[float] = None
+        self._prev2: Optional[float] = None
+
+    def stalled(self, tolerance: float) -> bool:
+        """Record ``tolerance`` and report whether progress has stopped.
+
+        :param tolerance: Residual of the current iteration
+        :return: True when the residual has failed to decrease for two
+            consecutive iterations
+        """
+        confirmed = (
+            self._prev is not None
+            and _stalled(tolerance, self._prev)
+            and _stalled(self._prev, self._prev2)
+        )
+        self._prev2 = self._prev
+        self._prev = tolerance
+        return confirmed
 
 
 # Number of roots above which the multi-threaded policy is used by default.
@@ -541,6 +627,7 @@ def _bairstow_solve(
     converged = [False] * num_factors
     robin = Robin(num_factors)
     neighbors = [list(robin.exclude(i)) for i in range(num_factors)]
+    detector = StallDetector()
     for niter in range(options.max_iters):
         tolerance = 0.0
         for i in range(num_factors):
@@ -555,6 +642,9 @@ def _bairstow_solve(
         if tolerance < options.tolerance:
             vrs[:] = [Vector2(r, q) for r, q in rq]
             return vrs, niter, True
+        if options.stall_guard and detector.stalled(tolerance):
+            vrs[:] = [Vector2(r, q) for r, q in rq]
+            return vrs, niter, False
     vrs[:] = [Vector2(r, q) for r, q in rq]
     return vrs, options.max_iters, False
 

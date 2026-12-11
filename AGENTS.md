@@ -134,5 +134,9 @@ ginger is a parallel polynomial root-finding library:
 - **Bairstow's method**: `rootfinding.py` — `pbairstow_even` factors a polynomial into quadratic factors with zero-suppression, plus `initial_guess`, `horner`, `suppress`, `roots_from_quadratic`
 - **Aberth-Ehrlich method**: `aberth.py` — `aberth`, `aberth_mt` (ThreadPoolExecutor), `aberth_autocorr`/`aberth_autocorr_mt` for palindromic polynomials, `initial_aberth`, `poly_from_roots` (Leja ordering)
 - **Geometry helpers**: `vector2.py` / `matrix2.py` for quadratic-factor coefficients
+- **Stall guard**: `Options.stall_guard` plus `rootfinding.StallDetector` stop the
+  iteration loops once the residual has failed to decrease beyond floating-point
+  resolution for two consecutive iterations (mirrors `ellalgo`); a stalled stop
+  returns `converged=False` with `niter < max_iters`
 - **Key dependencies**: `lds_gen` (van der Corput initial guesses), `mywheel` (Robin indexing); pure Python, no numpy
 - **Used by**: [multiplierless](https://github.com/luk036/multiplierless) for spectral factorization

@@ -15,7 +15,7 @@ This mirrors ``source/execution_policy.hpp`` in ginger-cpp: the algorithm
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Tuple
 
-from .rootfinding import Options
+from .rootfinding import Options, StallDetector
 
 Job = Tuple[float, int, object]
 
@@ -34,6 +34,7 @@ def sequential_run(
     Returns:
         Tuple of (final roots, iterations performed, converged).
     """
+    tol_detector = StallDetector()
     for niter in range(options.max_iters):
         tolerance = 0.0
         for i in range(len(state)):
@@ -42,6 +43,8 @@ def sequential_run(
             tolerance = max(tolerance, tol_i)
         if tolerance < options.tolerance:
             return state, niter, True
+        if options.stall_guard and tol_detector.stalled(tolerance):
+            return state, niter, False
     return state, options.max_iters, False
 
 
@@ -60,6 +63,7 @@ def jacobi_mt_run(
     Returns:
         Tuple of (final roots, iterations performed, converged).
     """
+    tol_detector = StallDetector()
     with ThreadPoolExecutor() as executor:
         for niter in range(options.max_iters):
             tolerance = 0.0
@@ -73,4 +77,6 @@ def jacobi_mt_run(
                 tolerance = max(tolerance, tol_i)
             if tolerance < options.tolerance:
                 return state, niter, True
+            if options.stall_guard and tol_detector.stalled(tolerance):
+                return state, niter, False
     return state, options.max_iters, False
